@@ -1834,10 +1834,34 @@ def main() -> int:
                 check("the rows above the first answer keep the template's height, so the logo keeps its size",
                       all(_wo.row_dimensions[r].height in (None, 187.2) or _wo.row_dimensions[r].height > 100
                           for r in range(1, 4)) or _wo.row_dimensions[2].height is None)
-                check("a row longer than the team's sheets ever run is flagged, the Overview never",
-                      _ts.too_long("Legal: Closing > Legal", "x" * 800)
-                      and not _ts.too_long("Legal: Closing > Legal", "x" * 300)
-                      and not _ts.too_long("Legal Description", "x" * 5000))
+                check("a row over 100 characters is flagged on every tab, the Overview too (owner, 2026-12-01)",
+                      _ts.too_long("Legal: Closing > Legal", "x" * 101)
+                      and not _ts.too_long("Legal: Closing > Legal", "x" * 100)
+                      and _ts.too_long("Legal Description", "x" * 101)
+                      and not _ts.too_long("Proforma: Assumptions > Assumptions", "x" * 100))
+                # Owner, 2026-12-01: View Site opens the site's 3D page when 'site pages.json' lists one for the
+                # matched location and name; otherwise Google Earth, with the outline when one is listed.
+                from term_sheet import dashboard as _db3
+                _orig_list = _db3._portfolio_list
+                try:
+                    _db3._portfolio_list = lambda f: (
+                        [{"coords_name": "Oak Ridge 40", "lat": 32.5, "lon": -97.25, "file": "Site 3D/Oak Ridge 40.html",
+                          "url": "https://firm.example/Site%203D/Oak%20Ridge%2040.html?download=1"}]
+                        if f == "site pages.json" else
+                        [{"name": "Oak Ridge 40", "lat": 32.5, "lon": -97.25,
+                          "url": "https://firm.example/Site%20outlines/Oak%20Ridge%2040.kmz?download=1"}])
+                    _p = _db3._page(["Oak Ridge 40"], 32.5, -97.25)
+                    _o = _db3._outline(32.5, -97.25)
+                    check("a site with a 3D page gets it by name and location; another name or place gets none",
+                          _p == ("https://firm.example/Site%203D/Oak%20Ridge%2040.html?download=1", "Site 3D/Oak Ridge 40.html")
+                          and _db3._page(["Oak Ridge 80"], 32.5, -97.25) == ("", "")
+                          and _db3._page(["Oak Ridge 40"], 32.6, -97.25) == ("", "")
+                          and _o.endswith("Oak%20Ridge%2040.kmz?download=1"))
+                finally:
+                    _db3._portfolio_list = _orig_list
+                _tpl = (Path(_db3.__file__).parent / "dashboard_template.html").read_text(encoding="utf-8")
+                check("the page's View Site opens the 3D page, from the synced folder when it can",
+                      "const sitePage" in _tpl and "DATA.site.page" in _tpl and "Smartsheet Portfolio/" in _tpl)
                 from term_sheet import dashboard as _db
                 _pg = _db.write_dashboard(pt2)
                 _ph = _pg.read_text(encoding="utf-8")

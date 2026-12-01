@@ -4512,9 +4512,10 @@ for every listing.""".replace(
                         for p in ts.wording_problems(str(k), str(v or ""), rules)]
             long_rows = [str(k) for k, v in fields.items() if ts.too_long(str(k), str(v or ""))]
             if long_rows:
-                msg.append("ROWS TO SHORTEN (longer than the team's own sheets ever run; rewrite each "
-                           "as one paragraph of two to four sentences keeping every figure, and save "
-                           f"again with existing_file={path.name}): " + "; ".join(long_rows))
+                msg.append(f"ROWS TO SHORTEN (over {ts.ROW_MAX} characters, too long to read in the sheet; "
+                           f"rewrite each in {ts.ROW_MAX} characters or fewer: lead with the figure, date "
+                           "or verdict, keep the parties that matter, leave out the document's name and "
+                           f"date, and save again with existing_file={path.name}): " + "; ".join(long_rows))
             if problems:
                 msg.append("WORDING TO FIX (jargon or punctuation the writing rules forbid) -- "
                            "rewrite these fields and save them again with existing_file="

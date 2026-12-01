@@ -340,14 +340,65 @@ def _site(name: str, folder: str) -> dict | None:
         if not hit and len(want) >= 2:
             hit = any(_phrase(key) in _phrase(n) for n in names)
         if hit:
-            found.append((max(len(want & t) for t in have), c["lat"], c["lon"], c["precision"] == "city"))
+            found.append((max(len(want & t) for t in have), c["lat"], c["lon"], c["precision"] == "city", key))
     if not found:
         return None
     found.sort(reverse=True)
-    if len(found) == 1 or found[0][0] > found[1][0] or found[0][1:] == found[1][1:]:
-        _, lat, lon, rough = found[0]
-        return {"url": f"https://earth.google.com/web/search/{lat},{lon}", "rough": rough}
+    if len(found) == 1 or found[0][0] > found[1][0] or found[0][1:4] == found[1][1:4]:
+        _, lat, lon, rough, _key = found[0]
+        # The location's names that matched best: one, or several sharing that location (owner, 2026-12-01:
+        # several sites can share one location, so the 3D page is chosen by name, never by location alone).
+        keys = [f[4] for f in found if f[0] == found[0][0] and f[1:4] == found[0][1:4]]
+        keys = [k for k in keys if _tokens(k) in have] or keys      # an exact name wins
+        page, file = _page(keys, lat, lon)
+        if page:
+            # Owner, 2026-12-01: one "View Site" link to the site's 3D page replaces View site and Outline.
+            # The page opens it from the synced folder by `file` when it can, else from `url` (a download).
+            return {"url": page, "rough": False, "page": True, "file": file}
+        out = {"url": f"https://earth.google.com/web/search/{lat},{lon}", "rough": rough}
+        outline = _outline(lat, lon)
+        if outline:
+            out["outline"] = outline
+        return out
     return None
+
+
+def _portfolio_list(file_name: str) -> list:
+    """The sites in one of the team folder's 'Smartsheet Portfolio' lists ('site pages.json', 'site
+    outlines.json'), kept there by the team (Copilot's deal tracker reads the same files); [] when absent."""
+    try:
+        import config
+        data = json.loads((Path(config.SMARTSHEET_PORTFOLIO_DIR) / file_name).read_text(encoding="utf-8-sig"))
+        sites = data.get("sites") if isinstance(data, dict) else None
+        return sites if isinstance(sites, list) else []
+    except (OSError, ValueError, AttributeError, ImportError):
+        return []
+
+
+def _outline(lat: float, lon: float) -> str:
+    """The web address of the site's Google Earth outline (.kmz), matched by the same location; ''."""
+    for s in _portfolio_list("site outlines.json"):
+        try:
+            if abs(float(s["lat"]) - lat) < 1e-6 and abs(float(s["lon"]) - lon) < 1e-6 \
+                    and str(s.get("url", "")).startswith("https://"):
+                return str(s["url"])
+        except (AttributeError, KeyError, TypeError, ValueError):
+            continue
+    return ""
+
+
+def _page(keys: list, lat: float, lon: float) -> tuple:
+    """(web address, file under 'Smartsheet Portfolio') of the site's 3D page: the entry for that location
+    whose coordinates-table name is one matched. Several leading to different pages give ('', '')."""
+    found = set()
+    for s in _portfolio_list("site pages.json"):
+        try:
+            if (str(s.get("coords_name", "")) in keys and abs(float(s["lat"]) - lat) < 1e-6
+                    and abs(float(s["lon"]) - lon) < 1e-6 and str(s.get("url", "")).startswith("https://")):
+                found.add((str(s["url"]), str(s.get("file") or "")))
+        except (AttributeError, KeyError, TypeError, ValueError):
+            continue
+    return found.pop() if len(found) == 1 else ("", "")
 
 
 def write_dashboard(xlsx: Path, today: _dt.date | None = None) -> Path:

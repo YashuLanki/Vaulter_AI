@@ -130,6 +130,18 @@ going wrong.
   a second call finishes, since scanned pages are remembered. **A date is written only
   if a passage states it or the file's own name prints it**: the first test wrote a
   file's saved date as a signing date.
+- **Rows are 100 characters at most, on every tab (owner, 2026-12-01).** This replaces the
+  length part of the 2026-10-12 decision below: rows were too long to read in the sheet.
+  `too_long()` flags any row over `ROW_MAX` (100), the Overview included, and the save reply
+  asks for a rewrite that leads with the figure, date or verdict. Copilot's term sheet update
+  keeps the same limit (vaulter-copilot 1.21.0). The team's rules document in `_reference`
+  still says "two to four sentences" until someone edits it; the save reply wins either way.
+- **View Site opens the site's 3D page (owner, 2026-12-01).** `dashboard._site` looks the
+  matched location up in the team folder's `Smartsheet Portfolio/site pages.json` (by its
+  coordinates-table name AND location; two pages for one match give none) and, opened from the
+  synced folder, the page opens it from there with no download. With no 3D page it stays the
+  Google Earth link, with an Outline link when `site outlines.json` lists one. Same as the
+  Copilot term sheet page.
 - **Rows are short, and the logo keeps its size (owner, 2026-10-12).** Every row is one
   paragraph of two to four sentences, as the team's sheets are; the Proforma's Assumptions
   and Notable expenses may run to a long paragraph. A document's facts are folded into the

@@ -118,6 +118,12 @@ footer{color:var(--muted);font-size:12px;border-top:1px solid var(--line);paddin
   // No dashes between words on the page (team rule): a long dash becomes a comma, a hyphen between spaces "to".
   const nodash = s => String(s == null ? "" : s).replace(/\s[—–]\s/g, ", ").replace(/\s-\s/g, " to ");
   const txt = s => esc(nodash(s));
+  // Owner, 2026-12-01: opened from the synced OneDrive folder, View Site opens the site's 3D page from the same
+  // synced folder (no download); otherwise its SharePoint address, which downloads it (SharePoint never shows .html).
+  const sitePage = st => {
+    const m = location.protocol === "file:" && st.file ? location.href.match(/^(file:.*?\/Vaulter(?:%20| )AI(?:%20| )Shared\/)/i) : null;
+    return m ? m[1] + ("Smartsheet Portfolio/" + st.file).split("/").map(encodeURIComponent).join("/") : st.url;
+  };
   const stateWord = {ok:"confirmed", open:"open", unknown:"not confirmed", gap:"needs input", flag:"check", na:"not applicable", filled:"", blank:"", todo:""};
   const money = s => s;
   const fmtDate = iso => { const [y,m,d] = iso.split("-").map(Number); return new Date(y, m-1, d).toLocaleDateString("en-US", {year:"numeric", month:"long", day:"numeric"}); };
@@ -128,7 +134,8 @@ footer{color:var(--muted);font-size:12px;border-top:1px solid var(--line);paddin
     ${DATA.logo ? `<img class="logo" src="${DATA.logo}" alt="">` : ""}
     <div><div class="eyebrow">Mini term sheet</div><h1>${txt(DATA.name)}</h1>
     ${since ? `<div class="small" style="opacity:.85">${txt(since)}</div>` : ""}
-    ${DATA.site ? `<a class="site" href="${esc(DATA.site.url)}" target="_blank" rel="noopener" title="Opens Google Earth${DATA.site.rough ? "; only the town is known" : ""}">${DATA.site.rough ? "View area" : "View site"} ↗</a>` : ""}</div>`;
+    ${DATA.site && DATA.site.page ? `<a class="site" href="${esc(sitePage(DATA.site))}" target="_blank" rel="noopener" title="Opens the site's 3D view: the land, its boundary and what's nearby">View Site ↗</a>` : DATA.site ? `<a class="site" href="${esc(DATA.site.url)}" target="_blank" rel="noopener" title="Opens Google Earth${DATA.site.rough ? "; only the town is known" : ""}">${DATA.site.rough ? "View area" : "View site"} ↗</a>` : ""}
+    ${DATA.site && DATA.site.outline ? `<a class="site" href="${esc(DATA.site.outline)}" target="_blank" rel="noopener" title="Downloads the site's outline; it opens in Google Earth Pro with the boundary drawn">Outline ↗</a>` : ""}</div>`;
   // A page opened from a file cannot open another file in Excel: the browser
   // downloads a copy at best, and edits to a copy never reach the team's sheet.
   // So the button says how to open the real one, through Claude.

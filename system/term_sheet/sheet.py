@@ -215,9 +215,9 @@ WHAT THE SHEET IS
 
 TWO KINDS OF FIELD
 - FACTS ONLY: one short line or sentence. Just the facts, no explanation, no sources.
-- EXPLAINED: a short paragraph of two to four sentences. The key facts, plus only the
-  explanation a reader needs: where figures disagree, and what must be confirmed. Name
-  a source only when two figures disagree.
+- EXPLAINED: 100 characters at most. The key facts first, plus only what a reader needs:
+  where figures disagree, and what must be confirmed. Name a source only when two figures
+  disagree.
 
 EACH FIELD
 - Property / Project Name (FACTS ONLY): the formal name, then the short name the team
@@ -266,11 +266,10 @@ THE OTHER TABS
   default if the row is left empty), or "Not completed", "Not determined", "Not
   estimated", "Not provided", "Not received", whichever fits. Never NEEDS INPUT on this
   tab, and never "not applicable" for a requirement named after another state.
-- Every row is short: one paragraph of two to four sentences, as the team's own sheets
-  are. The Proforma's Assumptions and Notable expenses rows may run longer, to about
-  the length of a long paragraph, never two. Facts from a document are folded into the
-  row's text, not added as a second paragraph; where it came from goes at the end in a
-  few words ("Partnership agreement, section 4.4."), never a list of page numbers.
+- Every row is short: 100 characters at most, on every tab (owner, 2026-12-01). Lead
+  with the figure, date or verdict, keep the parties that matter, and leave out the
+  document's name and date. Facts from a document are folded into the row's text, never
+  added as a second paragraph or a list of page numbers.
 - Legal and Proforma: most rows are steps in a checklist (LOI sent, deed recorded, budget
   approved). Write what the report states, in one line, with its date. A step the report
   does not mention is left empty and is saved as "Not verified", which is not a gap and
@@ -391,16 +390,15 @@ def rules_excerpt(text: str, headings: tuple[str, ...]) -> str:
     return "\n".join(out).strip() or text
 
 
-# The longest rows on the team's reviewed sheets: about 1,300 characters on the
-# Proforma's Assumptions, under 700 everywhere else but the Overview.
-ROW_LENGTH_CAP = {"Legal": 700, "Due Diligence": 700, "Proforma": 1400}
+# Owner, 2026-12-01: rows were full paragraphs, too long to read in the sheet. Every row, on every tab, is
+# 100 characters at most, the same limit Copilot's term sheet update keeps (vaulter-copilot, plugin 1.21.0).
+# It replaced the 2026-10-12 caps (700 on Legal and Due Diligence, 1,400 on the Proforma, none on the Overview).
+ROW_MAX = 100
 
 
 def too_long(key: str, text: str) -> bool:
-    """A row longer than the team's own sheets ever run (the Overview is not capped)."""
-    tab = key.split(":", 1)[0] if ":" in key else "Overview"
-    cap = ROW_LENGTH_CAP.get(tab)
-    return bool(cap) and len(text or "") > cap
+    """A row over ROW_MAX characters; the save reply asks for it to be shortened."""
+    return len((text or "").strip()) > ROW_MAX
 
 
 def wording_problems(label: str, text: str, rules: dict | None = None) -> list[str]:
