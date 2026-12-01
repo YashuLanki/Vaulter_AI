@@ -841,6 +841,48 @@ _LOG_ENTRY_START = _re.compile(r"^\d{4}-\d{2}-\d{2}[ T]")
 _MAX_REPORT_BYTES = 200_000
 
 
+# Owner, 2026-12-01: "I don't want to have to clean up the same folder again." Machine logs in the team
+# folder's system/ are removed once they are this old, by every install, once a day.
+_TEAM_LOG_KEEP_DAYS = 30
+_TEAM_LOG_FOLDERS = ("error_reports", "setup_logs", "daily_status", "upkeep/previous")
+
+
+def _tidy_team_logs() -> None:
+    """Remove machine logs older than _TEAM_LOG_KEEP_DAYS from the team folder's system/ (error reports,
+    setup logs, daily briefings except latest.md, upkeep backups). Once a day per machine (a local stamp);
+    only files directly in those folders, never a subfolder; anything that cannot be removed is left."""
+    import time
+    from config import DATA_DIR, SHARED_DIR
+    stamp = Path(DATA_DIR) / "last_team_log_tidy.txt"
+    today = _dt_mod.date.today().isoformat()
+    try:
+        if stamp.read_text(encoding="utf-8").strip() == today:
+            return
+    except OSError:
+        pass
+    try:
+        stamp.write_text(today, encoding="utf-8")
+    except OSError:
+        return
+    cutoff = time.time() - _TEAM_LOG_KEEP_DAYS * 86400
+    removed = 0
+    for rel in _TEAM_LOG_FOLDERS:
+        folder = Path(SHARED_DIR) / "system" / rel
+        try:
+            files = [f for f in folder.iterdir() if f.is_file() and f.name != "latest.md"]
+        except OSError:
+            continue
+        for f in files:
+            try:
+                if f.stat().st_mtime < cutoff:
+                    f.unlink()
+                    removed += 1
+            except OSError:
+                continue
+    if removed:
+        log.info(f"[TIDY] removed {removed} team log file(s) older than {_TEAM_LOG_KEEP_DAYS} days")
+
+
 def _error_marker_path() -> "Path":
     """How far through the local log we have already looked. Local on purpose --
     answering "anything new?" must not cost a shared-folder round trip."""
@@ -2328,7 +2370,7 @@ for every listing.""".replace(
         # the start of a chat mention the version and nothing else.
         for _step in (_report_unfinished_apply, _check_and_stage_update,
                       _check_and_stage_org_settings, _ensure_restart_task,
-                      _write_install_checkin, _report_errors_to_team):
+                      _write_install_checkin, _report_errors_to_team, _tidy_team_logs):
             try:
                 _step()
             except Exception as e:

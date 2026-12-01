@@ -994,7 +994,19 @@ PROPERTY_SUMMARIES_DIR.mkdir(parents=True, exist_ok=True)
 # real firm data, which is why it lives here and not in the repository.
 MINI_TERM_SHEETS_DIR = _named("Mini Term Sheets", "mini_term_sheets")
 # The team's city research (jurisdiction dossiers), read by analysis/screening/jurisdiction_notes.py.
-JURISDICTIONS_DIR = _named("City Research", "jurisdictions")
+def _jurisdictions_dir() -> Path:
+    """Owner, 2026-12-01: the city research folder lives INSIDE the property summaries folder
+    ("<Property Summaries>/jurisdictions"). Its older places (top level "City Research" or "jurisdictions")
+    are still read until it is moved, so the move can happen after this version reaches everyone.
+    Never created here."""
+    for p in (PROPERTY_SUMMARIES_DIR / "jurisdictions", PROPERTY_SUMMARIES_DIR / "City Research"):
+        if p.is_dir():
+            return p
+    old = _named("City Research", "jurisdictions")
+    return old if old.is_dir() else PROPERTY_SUMMARIES_DIR / "jurisdictions"
+
+
+JURISDICTIONS_DIR = _jurisdictions_dir()
 MINI_TERM_SHEETS_REFERENCE_DIR = MINI_TERM_SHEETS_DIR / "_reference"
 
 # The deal tracker's page and Excel copy. The team's Copilot run keeps them up to

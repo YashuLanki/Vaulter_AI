@@ -299,7 +299,9 @@ def _write_marker(channel: str, version: str, zip_filename: str, notes: str,
     print(f"  Updated {marker_path.name} — channel \"{channel}\" now points to {version}.")
 
 
-KEEP_RELEASES = 3
+# Owner, 2026-12-01: the team folder keeps only what is in use. A version either channel points at is kept
+# regardless (below), so 1 newest of each kind is enough; it was 3, and three old releases sat there unused.
+KEEP_RELEASES = 1
 
 
 def _prune_old_packages() -> None:

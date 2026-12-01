@@ -1999,6 +1999,58 @@ def main() -> int:
         _where = [l.strip() for l in _tb.format_exc().splitlines() if l.strip().startswith("File ")][-1:]
         check("Claude Desktop settings checks ran", False, f"{type(e).__name__}: {e} ({'; '.join(_where)})")
 
+    print("\n13. Team folder stays tidy (owner, 2026-12-01)")
+    try:
+        import os as _os13
+        import tempfile as _tf13
+        import time as _time13
+        import config as _cfg13
+        import mcp_server as _ms13
+        with _tf13.TemporaryDirectory() as _t13:
+            _t13 = Path(_t13)
+            _saved = {k: getattr(_cfg13, k) for k in ("SHARED_DIR", "DATA_DIR", "PROPERTY_SUMMARIES_DIR")}
+            try:
+                _cfg13.SHARED_DIR, _cfg13.DATA_DIR = _t13 / "shared", _t13 / "data"
+                _cfg13.PROPERTY_SUMMARIES_DIR = _t13 / "shared" / "property_summaries"
+                _cfg13.DATA_DIR.mkdir(parents=True)
+                _cfg13.PROPERTY_SUMMARIES_DIR.mkdir(parents=True)
+                # City research: the old top-level folder is read until the new one exists, then the new one.
+                (_t13 / "shared" / "jurisdictions").mkdir()
+                _old_j = _cfg13._jurisdictions_dir()
+                (_cfg13.PROPERTY_SUMMARIES_DIR / "jurisdictions").mkdir()
+                _new_j = _cfg13._jurisdictions_dir()
+                check("city research is read from its old place until it moves into the summaries folder",
+                      _old_j == _t13 / "shared" / "jurisdictions"
+                      and _new_j == _cfg13.PROPERTY_SUMMARIES_DIR / "jurisdictions")
+                # Old machine logs go; new ones, latest.md and subfolders stay; once a day.
+                _logs = _t13 / "shared" / "system" / "error_reports"
+                _logs.mkdir(parents=True)
+                _brief = _t13 / "shared" / "system" / "daily_status"
+                _brief.mkdir(parents=True)
+                (_brief / "keep-subfolder").mkdir()
+                _old = _time13.time() - 40 * 86400
+                for _f in (_logs / "old.log", _brief / "2026-01-01.md", _brief / "latest.md"):
+                    _f.write_text("x", encoding="utf-8")
+                    _os13.utime(_f, (_old, _old))
+                (_logs / "new.log").write_text("x", encoding="utf-8")
+                _ms13._tidy_team_logs()
+                check("logs older than 30 days are removed; new ones, latest.md and folders stay",
+                      not (_logs / "old.log").exists() and not (_brief / "2026-01-01.md").exists()
+                      and (_logs / "new.log").exists() and (_brief / "latest.md").exists()
+                      and (_brief / "keep-subfolder").is_dir())
+                (_logs / "old2.log").write_text("x", encoding="utf-8")
+                _os13.utime(_logs / "old2.log", (_old, _old))
+                _ms13._tidy_team_logs()
+                check("the tidy runs once a day per machine", (_logs / "old2.log").exists())
+            finally:
+                for _k, _v in _saved.items():
+                    setattr(_cfg13, _k, _v)
+        _rel_src = (Path(__file__).parent / "release.py").read_text(encoding="utf-8")
+        check("a release keeps only the newest package of each kind, plus what a channel points at",
+              "KEEP_RELEASES = 1" in _rel_src)
+    except Exception as e:
+        check("team folder tidy checks ran", False, f"{type(e).__name__}: {e}")
+
     passed = sum(1 for _, ok, _ in RESULTS if ok)
     print(f"\n{passed}/{len(RESULTS)} checks passed")
     return 0 if passed == len(RESULTS) else 1
