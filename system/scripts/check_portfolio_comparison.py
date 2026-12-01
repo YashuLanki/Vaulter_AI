@@ -1757,6 +1757,8 @@ def main() -> int:
                       and len(list(p2.parent.glob("*.xlsx"))) == 1)
                 check("each sheet goes in its property's own folder",
                       p1.parent == _tmp / "out" / "Mesa Test" and p2.parent == _tmp / "out" / "Replace Test")
+                check("asking again for a property that has a sheet finds it; one with none finds nothing (owner, 2026-12-01)",
+                      _ts.existing_sheet("Replace Test") == p2 and _ts.existing_sheet("Nothing Made Yet") is None)
                 check("the template folder is never taken as a property's folder",
                       _ts.property_sheet_folder("_reference").name != "_reference")
                 head = openpyxl.load_workbook(p1)["Overview"]["A4"].value

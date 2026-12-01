@@ -3881,7 +3881,7 @@ for every listing.""".replace(
             return f"Stage filter failed: {e}"
 
     @mcp.tool()
-    def start_mini_term_sheet(property_name: str, dd_report: str = "") -> str:
+    def start_mini_term_sheet(property_name: str, dd_report: str = "", replace_existing: bool = False) -> str:
         """
         Start a Mini Term Sheet for ONE property from its due diligence (DD)
         report. Call this ONLY when someone asks for a mini term sheet for a
@@ -3900,15 +3900,31 @@ for every listing.""".replace(
         the report's passages for the Overview tab, the writing rules and the
         steps. The sheet is built from the DD report ONLY.
 
+        If the property ALREADY has a sheet, this says so and nothing is built:
+        tell the user it exists, ask whether to pull it up (then call
+        open_mini_term_sheet_dashboard), and say that edits are made in its
+        Excel file. Only if they then ask for a NEW sheet to replace it, call
+        again with replace_existing=True.
+
         Args:
-            property_name: the property, e.g. "Cedar Flat 40"
-            dd_report:     the report's path exactly as this tool listed it, or
-                           "DD Drop/<file name>" for a dropped report
+            property_name:    the property, e.g. "Cedar Flat 40"
+            dd_report:        the report's path exactly as this tool listed it, or
+                              "DD Drop/<file name>" for a dropped report
+            replace_existing: True only when the user asked to replace an existing sheet
         """
         try:
             from term_sheet import sheet as ts
             if not property_name.strip():
                 return "Which property is the mini term sheet for?"
+            have = None if replace_existing else ts.existing_sheet(property_name)
+            if have is not None:
+                # Owner, 2026-12-01: an existing sheet is offered, never rebuilt unasked.
+                return (f"ALREADY EXISTS: {property_name} already has a mini term sheet, {have.name}, in "
+                        f"Vaulter AI Shared > {have.parent.parent.name} > {have.parent.name}. Tell the user it "
+                        "already exists and ask whether they would like you to pull it up (then call "
+                        "open_mini_term_sheet_dashboard). Tell them that to change anything, they edit the "
+                        "Excel file itself; the page is rebuilt from it. Build a new sheet only if they ask "
+                        "to replace this one, by calling this tool again with replace_existing=True.")
             ts.dd_drop_dir().mkdir(parents=True, exist_ok=True)
             drop_where = f"Vaulter AI Shared > {__import__('config').MINI_TERM_SHEETS_DIR.name} > " + ts.DD_DROP_NAME
 
@@ -4541,6 +4557,11 @@ for every listing.""".replace(
         The tracker is kept up to date by the team's Copilot run, not by this
         tool: opening it changes nothing. If it looks out of date, say so and
         name the date the page was last saved; do not try to update it.
+
+        If someone asks to CREATE or MAKE a deal tracker: it already exists. Tell
+        them so, ask whether you should pull it up (then call this tool), and say
+        that to change anything they edit the Excel file (Deal Tracker.xlsx); the
+        page is rebuilt from it. Never build a second tracker.
 
         Args:
             open_excel: open the Excel copy instead of the page

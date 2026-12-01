@@ -1496,6 +1496,17 @@ def property_sheet_folder(property_name: str) -> Path:
 MINI_TERM_SHEETS_REFERENCE_NAME = "_reference"
 
 
+def existing_sheet(property_name: str) -> Path | None:
+    """The property's sheet when one is already made ("<folder> - Mini Term Sheet.xlsx" in its folder), else None.
+    Owner, 2026-12-01: asked to make one that exists, Claude says so and offers to open it instead."""
+    try:
+        home = property_sheet_folder(property_name)
+        p = home / f"{home.name} - Mini Term Sheet.xlsx"
+        return p if p.is_file() else None
+    except Exception:
+        return None
+
+
 def _find_existing_sheet(property_name: str, filename: str) -> Path:
     """A sheet made earlier: in its property's folder, else anywhere but _reference."""
     from config import MINI_TERM_SHEETS_DIR
