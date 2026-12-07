@@ -2445,6 +2445,12 @@ same morning passed end to end. What was broken was its ability to explain itsel
 
 ## Conventions to preserve
 
+- **This folder must stay on `main`.** It is the owner's live install: Claude Desktop runs the
+  MCP server from it, and `check_for_update` reads its git HEAD as the running version. Any other
+  branch checked out here makes it report a version that differs from the published one, so
+  Claude Desktop offers a bogus "update waiting" (owner, 2026-12-07). Do branch work in a
+  worktree (`git worktree add`, as the `auto-update` branch does), never by `git checkout -b`
+  here. If a branch is ever checked out here, switch back to `main` before finishing.
 - **Secrets never touch `system/config.py` or git.** All credentials go through
   `system/confidentials/.env` (gitignored) and are read once in `system/config.py` via `os.getenv`;
   every other module imports the resulting constant from `config`.
