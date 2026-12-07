@@ -212,6 +212,52 @@ def _capture_startup_version() -> None:
             pass
 
 
+def _run_git(args: list) -> str:
+    """
+    One git command in this code's folder: its trimmed output, or "" on any
+    failure (no git, not a checkout, too slow). Never raises, never waits
+    more than 5 s.
+    """
+    # Run in a background thread rather than trusting subprocess.run's own
+    # timeout: measured 2026-07-30 that a stuck git subprocess can make
+    # communicate()'s internal reader-thread .join() hang for 60-240+s even
+    # with timeout=5 set, blocking check_system_health -- the tool Claude
+    # calls first in every conversation -- and surfacing as a dead server.
+    # Waiting on a queue with our own timeout means we give up in 5s no
+    # matter what the subprocess plumbing does; the abandoned thread is
+    # harmless since it's a daemon and touches nothing but its own pipes.
+    import subprocess, threading, queue
+    result_q = queue.Queue(maxsize=1)
+
+    def _worker():
+        try:
+            result = subprocess.run(
+                ["git", *args],
+                cwd=str(Path(__file__).parent),
+                capture_output=True, text=True, timeout=5,
+                # stdin MUST be closed off. capture_output only redirects the
+                # two OUTPUT streams; stdin stays inherited, and in production
+                # this process's stdin is the pipe Claude Desktop talks to us
+                # on. A git that reads it blocks for ever on a pipe that will
+                # never answer it, the 5s timeout fires, and the caller pays
+                # that 5s -- twice per health check, which is where 10.3s of
+                # the 10.5s first-tool-call came from. Measured 2026-08-21
+                # through the real stdio transport: the same call costs 0.4s in
+                # a plain process, which is why no in-process test ever saw it.
+                stdin=subprocess.DEVNULL,
+            )
+            if result.returncode == 0 and result.stdout.strip():
+                result_q.put(result.stdout.strip())
+        except Exception:
+            pass
+
+    threading.Thread(target=_worker, daemon=True).start()
+    try:
+        return result_q.get(timeout=5)
+    except queue.Empty:
+        return ""
+
+
 def _get_code_version() -> str:
     """
     Best-effort version of the running code, for check_system_health,
@@ -247,44 +293,23 @@ def _get_code_version() -> str:
     except OSError:
         pass
 
-    # Run in a background thread rather than trusting subprocess.run's own
-    # timeout: measured 2026-07-30 that a stuck git subprocess can make
-    # communicate()'s internal reader-thread .join() hang for 60-240+s even
-    # with timeout=5 set, blocking check_system_health -- the tool Claude
-    # calls first in every conversation -- and surfacing as a dead server.
-    # Waiting on a queue with our own timeout means we give up in 5s no
-    # matter what the subprocess plumbing does; the abandoned thread is
-    # harmless since it's a daemon and touches nothing but its own pipes.
-    import subprocess, threading, queue
-    result_q = queue.Queue(maxsize=1)
+    return _run_git(["rev-parse", "--short", "HEAD"]) or "unknown"
 
-    def _run_git():
-        try:
-            result = subprocess.run(
-                ["git", "rev-parse", "--short", "HEAD"],
-                cwd=str(Path(__file__).parent),
-                capture_output=True, text=True, timeout=5,
-                # stdin MUST be closed off. capture_output only redirects the
-                # two OUTPUT streams; stdin stays inherited, and in production
-                # this process's stdin is the pipe Claude Desktop talks to us
-                # on. A git that reads it blocks for ever on a pipe that will
-                # never answer it, the 5s timeout fires, and the caller pays
-                # that 5s -- twice per health check, which is where 10.3s of
-                # the 10.5s first-tool-call came from. Measured 2026-08-21
-                # through the real stdio transport: the same call costs 0.4s in
-                # a plain process, which is why no in-process test ever saw it.
-                stdin=subprocess.DEVNULL,
-            )
-            if result.returncode == 0 and result.stdout.strip():
-                result_q.put(result.stdout.strip())
-        except Exception:
-            pass
 
-    threading.Thread(target=_run_git, daemon=True).start()
+def _git_commit_time():
+    """
+    HEAD's commit date on a development copy (.git beside system/), or None.
+    Same %cI format release.py stamps into VERSION, so the two compare.
+    """
+    import datetime as _dt
+
+    if not (Path(__file__).parent.parent / ".git").exists():
+        return None
+    raw = _run_git(["show", "-s", "--format=%cI", "HEAD"])
     try:
-        return result_q.get(timeout=5)
-    except queue.Empty:
-        return "unknown"
+        return _dt.datetime.fromisoformat(raw) if raw else None
+    except ValueError:
+        return None
 
 
 def _get_code_build_time():
@@ -300,6 +325,13 @@ def _get_code_build_time():
 
     None means "this install predates the dated VERSION format", which is
     itself information: see _published_is_newer.
+
+    No VERSION file at all: a development copy (a git checkout) reads its
+    HEAD's commit date instead, the same fallback _get_code_version uses for
+    the hash. Without it, every commit made after the last release turned the
+    owner's own copy into "an install predating dated VERSION", so Claude
+    Desktop offered the older published release as an update (owner,
+    2026-12-07).
     """
     import datetime as _dt
 
@@ -307,7 +339,7 @@ def _get_code_build_time():
     try:
         lines = version_file.read_text(encoding="utf-8").strip().splitlines()
     except OSError:
-        return None
+        return _git_commit_time()
     if len(lines) < 2 or not lines[1].strip():
         return None
     try:

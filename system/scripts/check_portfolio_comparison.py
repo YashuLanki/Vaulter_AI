@@ -485,8 +485,27 @@ def main() -> int:
             check("an unreadable date refuses rather than crashing",
                   _offer(f"aaa\n{NEW}\n",
                          {"version": "x", "commit_time": "not-a-date"}) is False)
-            check("no VERSION file at all still gets updates",
-                  _offer(None, {"version": "x", "commit_time": NEW}) is True)
+            # No VERSION file: a teammate's install (no .git) still gets
+            # updates; a development copy reads git's commit date instead, so
+            # a commit made after the last release is not offered that older
+            # release (owner, 2026-12-07).
+            _real_git_time = _m._git_commit_time
+            try:
+                _m._git_commit_time = lambda: None
+                check("no VERSION file at all still gets updates",
+                      _offer(None, {"version": "x", "commit_time": NEW}) is True)
+                _m._git_commit_time = lambda: _d2.datetime.fromisoformat(NEW)
+                check("a development copy newer than the release is not offered it",
+                      _offer(None, {"version": "old", "commit_time": OLD}) is False)
+                _m._git_commit_time = lambda: _d2.datetime.fromisoformat(OLD)
+                check("a development copy older than the release is offered it",
+                      _offer(None, {"version": "new", "commit_time": NEW}) is True)
+            finally:
+                _m._git_commit_time = _real_git_time
+            _git_now = _m._git_commit_time()
+            check("this checkout's own commit date is read from git",
+                  _git_now is not None and _git_now.tzinfo is not None,
+                  f"read {_git_now!r}")
             check("the version string itself ignores the date line",
                   _offer(f"abc1234\n{NEW}\n", {"version": "x", "commit_time": NEW}) is not None
                   and _m._get_code_version() == "abc1234",
