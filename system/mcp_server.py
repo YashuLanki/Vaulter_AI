@@ -1526,6 +1526,36 @@ def _summary_card(summary_text: str) -> dict:
         return {}
 
 
+def _summary_file_for(property_name: str, summaries: list):
+    """Which summary file the health check counts for a Project Master name.
+
+    `summaries` is a list of (path, card) pairs. The filename rule is the one
+    the check has always used: either name contained in the other, letters and
+    digits only. When no filename matches, a card whose `property` or an alias
+    equals the name exactly counts too. That second step is for a property the
+    Project Master calls one thing and the firm's folders another, so its
+    summary is filed under the folder name (owner, 2026-12-08: two summaries
+    were reported missing and never checked for staleness because of this).
+    Exact match only for card names, so a short alias can never cover an
+    unrelated property."""
+    import re as _re
+
+    def _norm(s) -> str:
+        return _re.sub(r"[^a-z0-9]", "", str(s or "").lower())
+
+    pn = _norm(property_name)
+    if not pn:
+        return None
+    for path, _card in summaries:
+        stem = _norm(path.stem)
+        if stem and (stem in pn or pn in stem):
+            return path
+    by_card = [path for path, card in summaries
+               if pn in {_norm(card.get("property"))}
+               | {_norm(a) for a in (card.get("aliases") or [])}]
+    return by_card[0] if len(by_card) == 1 else None
+
+
 def _summary_stamp(summary_text: str):
     """The date a summary's sources were last checked, or None.
 
@@ -2676,14 +2706,8 @@ for every listing.""".replace(
             try:
                 from portfolio import load_properties
                 from config import PROPERTY_SUMMARIES_DIR
-                import re as _re
-
-                def _norm(s):
-                    return _re.sub(r"[^a-z0-9]", "", s.lower())
 
                 active, _sold = load_properties()
-                existing = [p.stem for p in Path(PROPERTY_SUMMARIES_DIR).glob("*.md")]
-                existing_norm = [_norm(e) for e in existing]
                 # Substring match, not exact -- Project Master names often carry
                 # a parenthetical alias or slash-suffix the summary's own
                 # filename dropped (e.g. a property name with a parenthetical
@@ -2702,10 +2726,14 @@ for every listing.""".replace(
                 # in this one narrow case is the safer failure direction, and
                 # asking about that property directly still works exactly as
                 # it always has.
+                # Same matcher as the staleness check below, which also takes a
+                # card's own name or alias (exact) when no filename matches.
+                _with_cards = [
+                    (f, _summary_card(f.read_text(encoding="utf-8", errors="replace")))
+                    for f in Path(PROPERTY_SUMMARIES_DIR).glob("*.md")]
                 no_summary = [
                     p["name"] for p in active
-                    if not any(en in _norm(p["name"]) or _norm(p["name"]) in en
-                                for en in existing_norm)
+                    if _summary_file_for(p["name"], _with_cards) is None
                 ]
                 if no_summary:
                     names = ", ".join(no_summary[:5])
@@ -2745,13 +2773,14 @@ for every listing.""".replace(
 
                 active, _src = load_properties()
                 summary_files = list(Path(PROPERTY_SUMMARIES_DIR).glob("*.md"))
+                _cards_for_match = [
+                    (f, _summary_card(f.read_text(encoding="utf-8", errors="replace")))
+                    for f in summary_files]
                 stamps, uncheckable, texts = {}, [], {}
                 for prop in active:
                     if prop.get("category") not in ACTIVE_DEAL_STAGES:
                         continue
-                    pn = _norm(prop["name"])
-                    match = next((f for f in summary_files
-                                  if _norm(f.stem) in pn or pn in _norm(f.stem)), None)
+                    match = _summary_file_for(prop["name"], _cards_for_match)
                     if match is None:
                         continue  # already reported by the missing-summary check
                     _body = match.read_text(encoding="utf-8", errors="replace")

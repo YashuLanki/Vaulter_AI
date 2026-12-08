@@ -288,6 +288,26 @@ def main() -> int:
         check("  ...and an unknown name is refused, not guessed",
               _m._find_summary("Alpha Ridge Phase 9", _d) == (None, ""))
 
+        # The health check's own matcher (2026-12-08): a property the Project
+        # Master calls one thing, summarised under its folder name, was reported
+        # "no summary yet" and never checked for staleness. A card's name or
+        # alias now counts, exactly; a filename match keeps its old rule.
+        (_d / "basin-vista.md").write_text(
+            "# Basin Vista\n\n" + _card % ("Basin Vista", '["Gamma Point 12"]')
+            + "\n\n## Findings\n- x\n")
+        _wc = [(q, _m._summary_card(q.read_text())) for q in sorted(_d.glob("*.md"))]
+        _hc = lambda n: (_m._summary_file_for(n, _wc) or Path("NONE")).name
+        check("the health check finds a summary by its card alias",
+              _hc("Gamma Point 12") == "basin-vista.md", _hc("Gamma Point 12"))
+        check("  ...ignoring punctuation and spacing in the name",
+              _hc("Gamma-Point (12)") == "basin-vista.md", _hc("Gamma-Point (12)"))
+        check("  ...but a card alias never matches part of a longer name",
+              _hc("Gamma Point 120 East") == "NONE", _hc("Gamma Point 120 East"))
+        check("  ...a filename match keeps the old either-way rule",
+              _hc("Basin Vista (North)") == "basin-vista.md", _hc("Basin Vista (North)"))
+        check("  ...and a name nothing matches stays missing",
+              _hc("Delta Flats 40") == "NONE", _hc("Delta Flats 40"))
+
         _st = _dt.datetime(2026, 1, 1, tzinfo=_dt.timezone.utc)
 
         # A NAME THAT MATCHES NOTHING IS "CANNOT TELL", NOT "NOTHING NEWER".
